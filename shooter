@@ -1,0 +1,317 @@
+from pygame import *
+from random import randint
+from time import time as timer 
+
+mixer.pre_init(44100, -16, 2, 2048)
+init()
+#mixer.init()
+
+SCREEN_WIDTH, SCREEN_HEIGHT = 640, 480
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+RED = (230, 0, 0)
+CYAN = (0, 255, 255)
+YELLOW = (252, 186, 3)
+GREEN = (0, 255, 0)
+
+BACKGROUND_MUSIC = 'music-font.mp3'  
+SHOOT_FX = 'laser.mp3'
+BACKGROUND_IMG = 'galaxy.jpg'
+PLAYER_IMG = 'rocket.png'
+ENEMY_IMG = 'ufo.png'
+ASTEROID_IMG = 'asteroide.png'
+BULLET_IMG = 'bullet.png'
+BOX_IMG = 'caja-de-suministros.png'
+FPS = 60
+
+shoot_sound = None
+
+try:
+    mixer.music.load(BACKGROUND_MUSIC)
+    mixer.music.set_volume(0.4) 
+    mixer.music.play(-1)       
+    shoot_sound = mixer.Sound(SHOOT_FX)
+    shoot_sound.set_volume(0.6) 
+except:
+    pass
+
+font.init()
+font1 = font.SysFont('Arial', 80)
+you_win = font1.render('¡VICTORIA!', True, CYAN)
+game_over = font1.render('FIN DEL JUEGO', True, RED)
+pause_text = font1.render('PAUSA', True, YELLOW)
+
+font2 = font.SysFont('Arial', 40)
+font3 = font.SysFont('Arial', 24)
+
+restart_text = font3.render('Presiona R para reiniciar', True, WHITE)
+
+window = display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+display.set_caption('Project Shooter Python Start II')
+
+try:
+    background = transform.scale(image.load(BACKGROUND_IMG), (SCREEN_WIDTH, SCREEN_HEIGHT))
+except:
+    background = Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+    background.fill(BLACK)
+
+class GameSprite(sprite.Sprite):
+    def __init__(self, sprite_image, x_pos, y_pos, width, height, speed=0) -> None:
+        super().__init__()
+        self.width = width
+        self.height = height
+        try:
+            self.image = transform.scale(image.load(sprite_image), (width, height))
+        except:
+            self.image = Surface((width, height))
+            self.image.fill(GREEN)
+        self.rect = self.image.get_rect()
+        self.rect.x = x_pos
+        self.rect.y = y_pos
+        self.speed = speed
+
+    def reset(self):
+        window.blit(self.image, (self.rect.x, self.rect.y))
+
+class Player(GameSprite):
+    def update(self):
+        keys = key.get_pressed()
+        if keys[K_a] and self.rect.x > 5:
+            self.rect.x -= self.speed
+        if keys[K_d] and self.rect.x <= SCREEN_WIDTH - self.width - 5:
+            self.rect.x += self.speed
+        if keys[K_w] and self.rect.y > 5:
+            self.rect.y -= self.speed
+        if keys[K_s] and self.rect.y <= SCREEN_HEIGHT - self.height - 5:
+            self.rect.y += self.speed
+            
+    def fire(self):
+        if shoot_sound is not None:
+            try:
+                shoot_sound.play()
+            except:
+                pass
+        
+        if ammo_type == "burst":
+            bullet1 = Bullet(BULLET_IMG, self.rect.centerx - 15, self.rect.top, 15, 20, 15)
+            bullet2 = Bullet(BULLET_IMG, self.rect.centerx, self.rect.top, 15, 20, 15)
+            bullet3 = Bullet(BULLET_IMG, self.rect.centerx + 15, self.rect.top, 15, 20, 15)
+            bullets.add(bullet1, bullet2, bullet3)
+        else:
+            bullet = Bullet(BULLET_IMG, self.rect.centerx, self.rect.top, 15, 20, 15)
+            bullets.add(bullet)
+
+class Enemy(GameSprite):
+    def update(self):
+        self.rect.y += self.speed
+        global lost
+        if self.rect.y >= SCREEN_HEIGHT:
+            self.rect.y = -50
+            self.rect.x = randint(0, SCREEN_WIDTH - self.width)
+            self.speed = randint(1, 3)
+            lost += 1 
+
+class Asteroid(GameSprite):
+    def update(self):
+        self.rect.y += self.speed
+        if self.rect.y >= SCREEN_HEIGHT:
+            self.rect.y = -50
+            self.rect.x = randint(30, SCREEN_WIDTH - 30)
+            self.speed = randint(1, 7)
+
+class Bullet(GameSprite):
+    def update(self):
+        self.rect.y -= self.speed
+        if self.rect.y <= 0:
+            self.kill()
+
+class SupplyBox(GameSprite):
+    def update(self):
+        self.rect.y += self.speed
+        if self.rect.y >= SCREEN_HEIGHT:
+            self.kill()
+
+def reset_game():
+    global score, lost, shoots_fired, reload_time, ammo_type, next_box_time, finish, paused, max_shoots
+    score = 0
+    lost = 0
+    shoots_fired = 0
+    max_shoots = 5  
+    reload_time = False
+    ammo_type = "normal"
+    next_box_time = timer() + randint(10, 20)
+    finish = False
+    paused = False
+    
+    player.rect.x = (SCREEN_WIDTH - 65) // 2
+    player.rect.y = SCREEN_HEIGHT - 80
+    
+    monsters.empty()
+    bullets.empty()
+    asteroids.empty()
+    boxes.empty()
+    
+    for i in range(5):
+        enemy = Enemy(ENEMY_IMG, randint(0, SCREEN_WIDTH - 80), randint(-150, 0), 80, 50, randint(1, 3))
+        monsters.add(enemy)
+        
+    for i in range(2):
+        asteroid = Asteroid(ASTEROID_IMG, randint(30, SCREEN_WIDTH - 30), randint(-300, -100), 80, 50, randint(1, 7))
+        asteroids.add(asteroid)
+        
+    try:
+        mixer.music.play(-1)
+    except:
+        pass
+
+player = Player(PLAYER_IMG, (SCREEN_WIDTH - 65) // 2, SCREEN_HEIGHT - 80, 65, 65, 6)
+monsters = sprite.Group()
+bullets = sprite.Group()
+asteroids = sprite.Group()
+boxes = sprite.Group()
+
+win_score = 25  
+max_lost = 30  
+max_shoots = 5
+reload_duration = 2 
+last_time = 0
+powerup_duration = 10 
+
+reset_game()
+
+run = True
+pause_start_time = 0
+clock = time.Clock()
+
+while run:
+    for e in event.get():
+        if e.type == QUIT:
+            run = False
+            
+        elif e.type == KEYDOWN:
+            if e.key == K_r:
+                reset_game()
+
+            if e.key == K_p and not finish:
+                paused = not paused
+                if paused:
+                    pause_start_time = timer()
+                    try: mixer.music.pause()
+                    except: pass
+                else:
+                    pause_duration = timer() - pause_start_time
+                    next_box_time += pause_duration
+                    if reload_time:
+                        last_time += pause_duration
+                    if ammo_type != "normal":
+                        powerup_start_time += pause_duration
+                    try: mixer.music.unpause()
+                    except: pass
+
+            if e.key == K_SPACE and not finish and not paused:
+                if shoots_fired < max_shoots and not reload_time:
+                    shoots_fired += 1
+                    player.fire()
+                    
+                    if shoots_fired >= max_shoots:
+                        last_time = timer()
+                        reload_time = True
+
+    if not finish and not paused:
+        window.blit(background, (0, 0))
+        
+        score_text = font2.render(f'Puntos: {score}/{win_score}', 1, WHITE)
+        lost_text = font2.render(f'Fallos Enemigos: {lost}/{max_lost}', 1, WHITE)
+        ammo_text = font3.render(f'Balas: {max_shoots - shoots_fired}/{max_shoots} ({ammo_type.upper()})', 1, CYAN)
+        
+        window.blit(score_text, (20, 20))
+        window.blit(lost_text, (20, 60))
+        window.blit(ammo_text, (20, 100))
+
+        player.update()
+        player.reset()
+
+        bullets.update()
+        bullets.draw(window)
+
+        monsters.update()
+        monsters.draw(window)
+        
+        asteroids.update()
+        asteroids.draw(window)
+        
+        boxes.update()
+        boxes.draw(window)
+        
+        if reload_time:
+            now_time = timer()
+            if now_time - last_time < reload_duration:
+                reload_display = font2.render('Recargando (2s)...', 1, YELLOW)
+                window.blit(reload_display, (SCREEN_WIDTH // 2 - 140, SCREEN_HEIGHT - 60))
+            else:
+                shoots_fired = 0
+                reload_time = False
+
+        now = timer()
+        if now >= next_box_time:
+            box = SupplyBox(BOX_IMG, randint(20, SCREEN_WIDTH - 50), -40, 40, 40, 3)
+            boxes.add(box)
+            next_box_time = now + randint(15, 25)
+
+        box_collected = sprite.spritecollide(player, boxes, True)
+        if box_collected:
+            powerup_start_time = timer()
+            ammo_type = "burst" if randint(0, 1) == 0 else "extended"
+            if ammo_type == "extended":
+                max_shoots = 15 
+            else:
+                max_shoots = 5  
+            shoots_fired = 0
+            reload_time = False
+
+        if ammo_type != "normal" and timer() - powerup_start_time > powerup_duration:
+            ammo_type = "normal"
+            max_shoots = 5
+            if shoots_fired > max_shoots: 
+                shoots_fired = max_shoots 
+
+        collisions = sprite.groupcollide(monsters, bullets, True, True)
+        for collision in collisions:
+            score += 1
+            enemy = Enemy(ENEMY_IMG, randint(0, SCREEN_WIDTH - 80), randint(-100, -10), 80, 50, randint(1, 4))
+            monsters.add(enemy)
+
+        ufo_hit = sprite.spritecollide(player, monsters, True)
+        for hit in ufo_hit:
+            lost += 1
+            enemy = Enemy(ENEMY_IMG, randint(0, SCREEN_WIDTH - 80), randint(-100, -10), 80, 50, randint(1, 3))
+            monsters.add(enemy)
+
+        if lost >= max_lost or sprite.spritecollide(player, asteroids, False):
+            finish = True
+            try: mixer.music.stop()
+            except: pass
+            
+        if score >= win_score:
+            finish = True
+            try: mixer.music.stop()
+            except: pass
+
+    if finish:
+        window.fill(BLACK)
+        if score >= win_score:
+            window.blit(you_win, (SCREEN_WIDTH // 2 - 160, SCREEN_HEIGHT // 2 - 60))
+        else:
+            window.blit(game_over, (SCREEN_WIDTH // 2 - 200, SCREEN_HEIGHT // 2 - 60))
+        
+        window.blit(restart_text, (SCREEN_WIDTH // 2 - 110, SCREEN_HEIGHT // 2 + 40))
+
+    elif paused:
+        window.blit(pause_text, (SCREEN_WIDTH // 2 - 110, SCREEN_HEIGHT // 2 - 40))
+        sub_text = font3.render('Presiona P para continuar', True, WHITE)
+        window.blit(sub_text, (SCREEN_WIDTH // 2 - 115, SCREEN_HEIGHT // 2 + 50))
+
+    display.update()
+    clock.tick(FPS)
+
+quit()
